@@ -181,3 +181,19 @@ fn picked_arc_sidebar_keeps_spaces_and_ignores_repeated_references() {
     );
     assert_eq!(merge(&mut bookmarks, import, "Arc", 2).unwrap().skipped, 3);
 }
+
+#[test]
+fn an_xml_declared_html_export_is_read_as_html() {
+    // An HTML file may open with an XML declaration; only a plist root makes it a plist.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bookmarks.html");
+    std::fs::write(
+        &path,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p><DT><A HREF="https://a.test" ADD_DATE="7">Alpha</A></DL><p>"#,
+    )
+    .unwrap();
+    let import = crate::read_file(&path).unwrap();
+    assert_eq!(import.other, vec![Node::link("Alpha", "https://a.test", 7)]);
+}

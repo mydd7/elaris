@@ -94,7 +94,9 @@ pub fn read_file_labeled(path: &Path) -> Result<(Option<&'static str>, Import), 
     let text = String::from_utf8_lossy(&bytes);
     let head = text.trim_start();
     let mut label = None;
-    let import = if bytes.starts_with(b"bplist") || head.starts_with("<?xml") {
+    // An XML declaration alone does not make a plist: an HTML export may carry one too.
+    let is_plist = head.starts_with("<?xml") && head.contains("<plist");
+    let import = if bytes.starts_with(b"bplist") || is_plist {
         safari::parse(&bytes)?
     } else if head.starts_with('{') {
         let is_arc = serde_json::from_slice::<serde_json::Value>(&bytes)
