@@ -405,7 +405,6 @@ pub(super) mod native {
         }
     }
 
-    /// Writes the job's orientation and copy count into a locked printer `DEVMODEW`.
     fn set_devmode_options(dm: &mut DEVMODEW, options: &PrintOptions) {
         dm.dmFields |= DM_ORIENTATION | DM_COPIES;
         dm.Anonymous1.Anonymous1.dmOrientation = match options.page_orientation() {
@@ -415,7 +414,6 @@ pub(super) mod native {
         dm.Anonymous1.Anonymous1.dmCopies = options.copy_count().min(i16::MAX as u32) as i16;
     }
 
-    /// Locks `h_dev_mode` and runs `f` on its `DEVMODEW`, if the handle is set.
     fn with_devmode(h_dev_mode: HGLOBAL, f: impl FnOnce(&mut DEVMODEW)) {
         if h_dev_mode.is_null() {
             return;
@@ -492,21 +490,16 @@ pub(super) mod native {
         }
 
         if !options.shows_dialog() {
-            // The DC exists before the job options can be written into its DEVMODE, so reset
-            // it to honor the requested orientation and copy count.
-            // SAFETY: `pd.h_dev_mode` is a handle from `PrintDlgW`, and `hdc.0` is a valid
-            // printer DC; the DEVMODE is locked only for the call.
-            unsafe {
-                let dm = GlobalLock(pd.h_dev_mode).cast::<DEVMODEW>();
-                if !dm.is_null() {
-                    set_devmode_options(&mut *dm, options);
-                    let reset = (gdi.reset_dc)(hdc.0, dm);
-                    GlobalUnlock(pd.h_dev_mode);
-                    if !reset.is_null() {
-                        hdc.0 = reset;
-                    }
-                }
+            let mut reset = std::ptr::null_mut();
+            with_devmode(pd.h_dev_mode, |dm| {
+                set_devmode_options(dm, options);
+                // SAFETY: the printer DC is valid and the DEVMODE stays locked for this call.
+                reset = unsafe { (gdi.reset_dc)(hdc.0, dm) };
+            });
+            if reset.is_null() {
+                return Err(PrintError::Failed("Could not apply printer settings".into()));
             }
+            hdc.0 = reset;
         }
 
         // SAFETY: `hdc.0` is a valid printer `HDC` returned by `PrintDlgW`.
