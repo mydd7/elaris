@@ -54,9 +54,7 @@ pub struct Space {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spaces {
     list: Vec<Space>,
-    /// The id the next space takes: past every id given out in this window, so a removed
-    /// space's id stays unused (see [`SpaceId`]).
-    next: u64,
+    next: Option<u64>,
 }
 
 impl Default for Spaces {
@@ -70,7 +68,7 @@ impl Default for Spaces {
                 search_engine: None,
                 theme: None,
             }],
-            next: SpaceId::FIRST.0 + 1,
+            next: Some(SpaceId::FIRST.0 + 1),
         }
     }
 }
@@ -110,7 +108,7 @@ impl Spaces {
                 .map(|space| space.id.0)
                 .max()
                 .unwrap_or(0)
-                .saturating_add(1);
+                .checked_add(1);
             Self { list, next }
         }
     }
@@ -144,12 +142,12 @@ impl Spaces {
     }
 
     pub fn can_create(&self) -> bool {
-        self.list.len() < MAX_SPACES
+        self.list.len() < MAX_SPACES && self.next.is_some()
     }
 
     /// Identity a draft will keep when it joins this list.
     pub fn next_id(&self) -> Option<SpaceId> {
-        self.can_create().then_some(SpaceId(self.next))
+        self.can_create().then_some(SpaceId(self.next?))
     }
 
     /// Adds a space after the others. A blank name takes the next default one. `None` at the
@@ -161,7 +159,7 @@ impl Spaces {
         icon: Option<String>,
     ) -> Option<SpaceId> {
         let id = self.next_id()?;
-        self.next = self.next.saturating_add(1);
+        self.next = id.0.checked_add(1);
         let mut name = clean(name);
         if name.is_empty() {
             name = default_name(self.list.len() + 1);
@@ -322,7 +320,16 @@ mod tests {
         let three = spaces.create("Three", None, None).unwrap();
         spaces.remove(three);
         let four = spaces.create("Four", None, None).unwrap();
-        assert!(four > three, "a stale id must only miss, never reach a new space");
+        assert!(four > three);
+    }
+
+    #[test]
+    fn exhausted_space_ids_do_not_wrap() {
+        let mut spaces = Spaces::default();
+        spaces.list[0].id = SpaceId(u64::MAX);
+        let mut restored = Spaces::from_saved(spaces.list);
+        assert!(!restored.can_create());
+        assert!(restored.create("Two", None, None).is_none());
     }
 
     #[test]
