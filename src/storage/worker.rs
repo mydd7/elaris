@@ -218,15 +218,27 @@ pub(super) fn run_worker(
                     continue;
                 }
                 if history.is_none() {
-                    history = History::open(&history_file).ok();
-                    if let Some(history) = &history {
-                        refresh_history(history, &shared);
-                    }
+                    history = match History::open(&history_file) {
+                        Ok(history) => {
+                            refresh_history(&history, &shared);
+                            Some(history)
+                        }
+                        Err(error) => {
+                            elaris_core::log::warn!(
+                                "storage",
+                                "cannot reopen history {}: {error}",
+                                display_path(&history_file)
+                            );
+                            None
+                        }
+                    };
                 }
-                let result = history
-                    .as_ref()
-                    .and_then(|history| history.page(&query, after.as_ref()).ok())
-                    .ok_or_else(|| "Could not load browsing history.".to_owned());
+                let result = match history.as_ref() {
+                    Some(history) => history
+                        .page(&query, after.as_ref())
+                        .map_err(|error| format!("Could not load browsing history: {error}")),
+                    None => Err("Could not load browsing history.".to_owned()),
+                };
                 if shared
                     .page_revisions
                     .lock()
