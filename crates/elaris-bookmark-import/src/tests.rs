@@ -184,7 +184,6 @@ fn picked_arc_sidebar_keeps_spaces_and_ignores_repeated_references() {
 
 #[test]
 fn an_xml_declared_html_export_is_read_as_html() {
-    // An HTML file may open with an XML declaration; only a plist root makes it a plist.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bookmarks.html");
     std::fs::write(
