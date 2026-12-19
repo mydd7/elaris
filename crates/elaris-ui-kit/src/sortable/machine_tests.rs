@@ -454,24 +454,15 @@ fn a_pointer_release_leaves_a_keyboard_lift_alone() {
     let layout = mixed_height_flat_layout();
     let mut state = SortableState::new();
     state.step(
-        SortableEvent::KeyboardLift {
-            item_id: "b".into(),
-            item_label: "Tall card".into(),
-            group: None,
-            index: 1,
-        },
+        SortableEvent::KeyboardLift { item_id: "b".into(), item_label: "Tall card".into(), group: None, index: 1 },
         &layout,
     );
-    // A release from a pointer drag that the lift took over from ends nothing.
-    let release: Vec<_> =
-        state.step(SortableEvent::PointerUp { cancelled: false }, &layout).into_iter().collect();
+    let release: Vec<_> = state.step(SortableEvent::PointerUp { cancelled: false }, &layout).into_iter().collect();
     assert!(release.is_empty());
-    assert_eq!(state.keyboard_lifted_id(), Some("b"), "the lift is still held");
+    assert_eq!(state.keyboard_lifted_id(), Some("b"));
 
-    // It still moves and commits.
     state.step(SortableEvent::KeyboardStep(KeyboardStep::Down), &layout);
-    let commit: Vec<_> =
-        state.step(SortableEvent::KeyboardCommit, &layout).into_iter().collect();
+    let commit: Vec<_> = state.step(SortableEvent::KeyboardCommit, &layout).into_iter().collect();
     assert!(commit.contains(&SortableEffect::Commit(SortableMove {
         item_id: "b".into(),
         from_group: None,
