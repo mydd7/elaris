@@ -455,6 +455,11 @@ impl SortableState {
     }
 
     fn step_pointer_up(&mut self, cancelled: bool) -> Effects<SortableEffect> {
+        // A release only ends the pointer gesture it belongs to. A keyboard lift that took over
+        // from a drag carries on until it is committed or cancelled, as a pointer move leaves it.
+        if !self.is_held() {
+            return Effects::none();
+        }
         self.guard = ReleaseGuard::default();
         let prev = std::mem::replace(&mut self.phase, SortablePhase::Idle);
         match prev {
