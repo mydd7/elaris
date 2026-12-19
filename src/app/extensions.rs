@@ -4,7 +4,8 @@
 //! through the engine. The engine answers every action with the list as it then is, so the page
 //! never shows a guess.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+use std::path::PathBuf;
 
 use elaris::ladybird::{
     ExtensionList, ExtensionManagement, ExtensionPrompt, ExtensionPromptKind, InstalledExtension,
@@ -28,6 +29,11 @@ pub(crate) struct ExtensionsPage {
     /// The other Elaris page last shown, which asked the engine for the list so the site controls
     /// can name the installed extensions there.
     listed_for: Option<TabId>,
+    /// Packages chosen to install, in order, each waiting for the one before it to be answered.
+    pending_installs: VecDeque<PathBuf>,
+    /// Extension actions sent for this page that the engine has not answered yet, as it answers
+    /// them in order.
+    unanswered: usize,
 }
 
 impl AppState {
@@ -48,10 +54,21 @@ impl AppState {
         let mut changed = active != self.extensions_page.active;
         if changed {
             self.extensions_page.active = active;
+            self.extensions_page.unanswered = 0;
             if active.is_some() {
                 self.extensions_page.load_error = None;
                 self.send_extension_action(ExtensionManagement::List);
+            } else {
+                self.extensions_page.pending_installs.clear();
             }
+        }
+        if !self.extensions_manageable() {
+            self.extensions_page.pending_installs.clear();
+        }
+        // An engine that stopped or was replaced will never answer, so the batch ends with it.
+        if polled.engine_failed.is_some() || polled.engine_restarted {
+            self.extensions_page.pending_installs.clear();
+            self.extensions_page.unanswered = 0;
         }
         let other = self
             .browser
@@ -69,12 +86,18 @@ impl AppState {
         }
         for (tab, result) in std::mem::take(&mut polled.extensions) {
             changed = true;
+            if Some(tab) == self.extensions_page.active {
+                self.extensions_page.unanswered = self.extensions_page.unanswered.saturating_sub(1);
+            }
             match result {
                 Ok(list) => self.apply_extension_list(tab, list),
                 Err(error) if self.extensions_page.list.is_some() => {
                     self.show_extension_prompt(tab, notice(&error));
                 }
-                Err(error) => self.extensions_page.load_error = Some(error),
+                Err(error) => {
+                    self.extensions_page.load_error = Some(error);
+                    self.extensions_page.pending_installs.clear();
+                }
             }
         }
         changed
@@ -88,6 +111,8 @@ impl AppState {
         page.list = Some(list.extensions);
         if let Some(prompt) = list.prompt {
             self.show_extension_prompt(tab, prompt.into_prompt());
+        } else if Some(tab) == self.extensions_page.active {
+            self.continue_install_batch();
         }
     }
 
@@ -98,9 +123,10 @@ impl AppState {
     }
 
     /// Asks the engine to do `action` for the page, which it answers with the list after.
-    fn send_extension_action(&mut self, action: ExtensionManagement) {
+    /// Returns whether the engine was asked.
+    fn send_extension_action(&mut self, action: ExtensionManagement) -> bool {
         let Some(tab) = self.extensions_page.active else {
-            return;
+            return false;
         };
         if !self.extensions_manageable() {
             self.extensions_page.load_error = Some(if self.browser.private {
@@ -108,11 +134,14 @@ impl AppState {
             } else {
                 "Extensions are managed in the windows of the default profile.".into()
             });
-            return;
+            return false;
         }
         if !self.browser.manage_extensions(tab, action) {
             self.extensions_page.load_error = Some("This build has no web engine.".into());
+            return false;
         }
+        self.extensions_page.unanswered += 1;
+        true
     }
 
     pub(crate) fn set_extension_enabled(&mut self, id: &str, enabled: bool) {
@@ -134,18 +163,50 @@ impl AppState {
         }
     }
 
-    /// Asks for a package to install, then has the engine read it and say what it may do.
+    /// Asks for packages to install, then has the engine read them one at a time and say what each
+    /// may do.
     pub(crate) fn choose_extension_to_install(&mut self, tx: &mut Tx) {
         let options = elaris_ui::FileDialogOptions {
             title: "Install Extension".into(),
             ..Default::default()
         }
         .filter("Extension", &["xpi", "zip"]);
-        tx.open_file(options, |state: &mut AppState, result, tx| match result {
-            Ok(Some(path)) => state.send_extension_action(ExtensionManagement::Install(path)),
+        tx.open_files(options, |state: &mut AppState, result, tx| match result {
+            Ok(Some(paths)) => state.queue_extension_installs(paths),
             Ok(None) => {}
             Err(error) => state.toasts.show(tx, error.to_string()),
         });
+    }
+
+    /// Queues the packages the user chose and sends the first for the engine to read.
+    fn queue_extension_installs(&mut self, paths: Vec<PathBuf>) {
+        self.extensions_page.pending_installs.extend(paths);
+        self.continue_install_batch();
+    }
+
+    /// Sends the next package of the batch once the engine has answered the one before it and no
+    /// prompt waits.
+    fn continue_install_batch(&mut self) {
+        if self.extensions_page.unanswered > 0 {
+            return;
+        }
+        let Some(tab) = self.extensions_page.active else {
+            self.extensions_page.pending_installs.clear();
+            return;
+        };
+        if self
+            .browser
+            .tab(tab)
+            .is_some_and(|page| page.extension_prompt.is_some())
+        {
+            return;
+        }
+        let Some(path) = self.extensions_page.pending_installs.pop_front() else {
+            return;
+        };
+        if !self.send_extension_action(ExtensionManagement::Install(path)) {
+            self.extensions_page.pending_installs.clear();
+        }
     }
 
     /// Answers a prompt on `tab`: an install is accepted or declined by the engine, and a notice
@@ -171,8 +232,14 @@ impl AppState {
             && prompt.kind == ExtensionPromptKind::Install
             && self.extensions_manageable()
         {
-            self.browser
-                .manage_extensions(tab, ExtensionManagement::Answer(token, accepted));
+            if self
+                .browser
+                .manage_extensions(tab, ExtensionManagement::Answer(token, accepted))
+            {
+                self.extensions_page.unanswered += 1;
+            }
+        } else if on_extensions && prompt.kind == ExtensionPromptKind::Notice {
+            self.continue_install_batch();
         }
     }
 }
