@@ -148,22 +148,25 @@ pub(super) fn view(
         PasskeyStep::Succeeded => step.succeeded(site),
     };
     let (tab, request_id) = (step.tab, prompt.request_id);
-    let [backdrop, layer] = sheet.build(&kit, origin, scope);
-    let layer = layer.on_key(move |state: &mut AppState, event, tx: &mut Tx| {
-        if event.key != Key::Escape {
-            return false;
-        }
-        // A sheet that only shows a success has nothing to answer: Escape just takes it away.
-        if passkey_mut(state, tab).is_some_and(|passkey| passkey.succeeded()) {
-            if let Some(page) = state.browser.page_mut(tab) {
-                page.passkey = None;
+    // On the modal sheet itself, as a preview: an `on_key` on an element around the modal never
+    // runs, and a focused text field (the PIN) skips `on_key` too.
+    let [backdrop, layer] = sheet
+        .on_key_preview(move |state: &mut AppState, event, tx: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
             }
-            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-        } else {
-            answer(state, tx, tab, request_id, PasskeyAnswer::Cancel);
-        }
-        true
-    });
+            // A sheet that only shows a success has nothing to answer: Escape just takes it away.
+            if passkey_mut(state, tab).is_some_and(|passkey| passkey.succeeded()) {
+                if let Some(page) = state.browser.page_mut(tab) {
+                    page.passkey = None;
+                }
+                tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+            } else {
+                answer(state, tx, tab, request_id, PasskeyAnswer::Cancel);
+            }
+            true
+        })
+        .build(&kit, origin, scope);
     vec![backdrop, layer]
 }
 
