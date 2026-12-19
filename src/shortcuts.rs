@@ -131,13 +131,13 @@ pub(crate) fn dispatch_with_repeat(
     }
     crate::ui::tab_switcher::finish(state, None, tx);
     match shortcut {
+        Shortcut::NewWindow => crate::open_browser_window(),
+        Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
         Shortcut::NewTab
         | Shortcut::ToggleSidebar
         | Shortcut::OpenDownloads
         | Shortcut::OpenShortcutCheatsheet
             if key_repeat => {}
-        Shortcut::NewWindow => crate::open_browser_window(),
-        Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
         Shortcut::NewTab => toggle_new_tab_omnibox(state, tx),
         Shortcut::OpenFile => open_file(tx),
         Shortcut::ReopenClosedTab => {
