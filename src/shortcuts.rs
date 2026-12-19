@@ -131,6 +131,7 @@ pub(crate) fn dispatch_with_repeat(
     }
     crate::ui::tab_switcher::finish(state, None, tx);
     match shortcut {
+        Shortcut::NewWindow if state.browser.private => crate::open_private_browser_window(),
         Shortcut::NewWindow => crate::open_browser_window(),
         Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
         Shortcut::NewTab => toggle_new_tab_omnibox(state, tx),
