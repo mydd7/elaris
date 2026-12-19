@@ -131,6 +131,11 @@ pub(crate) fn dispatch_with_repeat(
     }
     crate::ui::tab_switcher::finish(state, None, tx);
     match shortcut {
+        Shortcut::NewTab
+        | Shortcut::ToggleSidebar
+        | Shortcut::OpenDownloads
+        | Shortcut::OpenShortcutCheatsheet
+            if key_repeat => {}
         Shortcut::NewWindow => crate::open_browser_window(),
         Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
         Shortcut::NewTab => toggle_new_tab_omnibox(state, tx),
@@ -442,6 +447,37 @@ mod tests {
             assert_eq!(runtime.state.omnibox.open, expected);
             assert_eq!(runtime.state.browser.tabs().len(), 1);
         }
+    }
+
+    #[test]
+    fn a_held_toggle_shortcut_does_not_toggle_twice() {
+        use elaris_ui::{Env, Runtime};
+
+        let state = AppState::new(Some("example.com"));
+        let mut runtime = Runtime::new(
+            state,
+            crate::ui::view,
+            (1280.0, 800.0),
+            Env::new(false, 1.0),
+        );
+        runtime.on_key = Some(crate::shortcuts::on_key);
+        runtime.frame(0.0);
+        let cmd_t = KeyEvent {
+            key: Key::Command('t'),
+            mods: Mods {
+                cmd: true,
+                ..Mods::default()
+            },
+        };
+        runtime.key(cmd_t.clone());
+        runtime.frame(0.0);
+        assert!(runtime.state.omnibox.open);
+        runtime.repeat_key(cmd_t);
+        runtime.frame(0.0);
+        assert!(
+            runtime.state.omnibox.open,
+            "a repeat never closes the omnibox it just opened"
+        );
     }
 
     #[test]
