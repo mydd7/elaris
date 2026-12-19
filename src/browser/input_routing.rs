@@ -407,8 +407,6 @@ impl Browser {
         )
     }
 
-    /// Releases every held key to the page that received its press, so a focus change cannot
-    /// leave that page seeing the key as down.
     pub(super) fn release_viewport_keys(&mut self) {
         while let Some((id, _, key)) = self.input.keys.pop() {
             self.send(
