@@ -304,10 +304,6 @@ name = "upload_bench"
 required-features = ["test-gpu-counters"]
 
 [[example]]
-name = "native_swiftui"
-required-features = ["native-swiftui"]
-
-[[example]]
 name = "metal_dispatch"
 required-features = ["metal-backend"]
 

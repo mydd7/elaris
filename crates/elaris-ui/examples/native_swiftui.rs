@@ -1,6 +1,8 @@
 //! Compare SwiftUI, AppKit, and Elaris controls against one GPU-rendered backdrop.
 
-use elaris_ui::{App, AppSpec, Color, Cx, El, NativeButton, SwiftButton, TextStyle, col, el, oklch, row, text};
+use elaris_ui::{App, AppSpec, Color, Cx, El, NativeButton, TextStyle, col, el, oklch, row, text};
+#[cfg(feature = "native-swiftui")]
+use elaris_ui::SwiftButton;
 
 #[derive(Default)]
 struct State {
@@ -10,18 +12,34 @@ struct State {
     benchmark_controls: Option<usize>,
 }
 
+/// Hosts a SwiftUI button when the feature is enabled, and otherwise renders the same fallback
+/// content, so the benchmark's no-SwiftUI baseline builds from this example.
+fn swift(cx: &mut Cx<State>, key: &str, label: &str, symbol: Option<&str>, fallback: El) -> El {
+    #[cfg(feature = "native-swiftui")]
+    {
+        let button = match symbol {
+            Some(name) => SwiftButton::symbol(name),
+            None => SwiftButton::new(label),
+        };
+        cx.native_view(key, button.fallback(fallback))
+    }
+    #[cfg(not(feature = "native-swiftui"))]
+    {
+        let _ = (cx, key, label, symbol);
+        fallback.role("button").focusable(true)
+    }
+}
+
 fn view(state: &State, cx: &mut Cx<State>) -> El {
     if let Some(count) = state.benchmark_controls {
         return benchmark_view(state, cx, count);
     }
     let ink = if cx.system_dark() { Color::WHITE } else { Color::BLACK };
     let native = state.show_native.then(|| {
-        let swift_text = cx.native_view("swift-text", SwiftButton::new("SwiftUI +1")
-            .fallback(text("SwiftUI +1").padding(12.0).py(6.0)))
+        let swift_text = swift(cx, "swift-text", "SwiftUI +1", None, text("SwiftUI +1").padding(12.0).py(6.0))
             .disabled(state.disabled)
             .on_press(|state: &mut State| state.count += 1);
-        let swift_icon = cx.native_view("swift-icon", SwiftButton::symbol("arrow.clockwise")
-            .fallback(text("↻").size(36.0, 36.0).center()))
+        let swift_icon = swift(cx, "swift-icon", "", Some("arrow.clockwise"), text("↻").size(36.0, 36.0).center())
             .disabled(state.disabled)
             .on_press(|state: &mut State| state.count += 1);
         let appkit = cx.native_view("appkit", NativeButton::new("AppKit +1"))
@@ -56,7 +74,7 @@ fn benchmark_view(state: &State, cx: &mut Cx<State>, count: usize) -> El {
     let controls = (0..count).map(|index| {
         let key = format!("benchmark-{index}");
         let label = format!("Button {}", index + 1);
-        cx.native_view(key, SwiftButton::new(label.clone()).fallback(text(label).padding(10.0).py(5.0)))
+        swift(cx, &key, &label, None, text(label.clone()).padding(10.0).py(5.0))
             .on_press(|state: &mut State| state.count += 1)
     });
     let mut rows = Vec::new();
