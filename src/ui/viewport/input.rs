@@ -151,6 +151,9 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
             .send(id, ViewCommand::Edit(Edit::Commit(s.clone())));
         return true;
     }
+    if key.key == Key::Escape && state.find_open {
+        return crate::shortcuts::on_key(state, key, tx);
+    }
     state
         .browser
         .key(key, true, tx.key_repeat(), tx.physical_key())
