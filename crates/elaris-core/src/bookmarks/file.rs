@@ -221,11 +221,31 @@ mod tests {
     }
 
     #[test]
+    fn a_link_the_model_takes_always_reads_back() {
+        for (url, saved) in [
+            ("", false),
+            (" \t", false),
+            (" https://example.com/ ", true),
+        ] {
+            let mut bookmarks = Bookmarks::default();
+            assert_eq!(
+                bookmarks.add_link(BookmarkId::BAR, "Link", url, 0).is_ok(),
+                saved,
+                "{url:?}"
+            );
+            let decoded = Bookmarks::decode_toml(&bookmarks.encode_toml(), None);
+            assert_eq!(decoded.unwrap(), bookmarks, "{url:?}");
+        }
+    }
+
+    #[test]
     fn malformed_documents_are_not_silently_truncated() {
         for text in [
             "version = 2",
             "bars = []",
             "[[bar]]\ntitle = 'missing'\nurl = 1",
+            "[[bar]]\ntitle = 'empty'\nurl = ''",
+            "[[bar]]\ntitle = 'blank'\nurl = ' '",
             "[[bar]]\ntitle = 'link'\nurl = 'https://example.com'\nchildren = []",
             "[[bar]]\ntitle = 'bad icon'\nfavicon = { width = 1, height = 1, rgba = '€00000' }",
         ] {

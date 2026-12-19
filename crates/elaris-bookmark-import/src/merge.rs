@@ -56,6 +56,11 @@ fn add_all(
         let added = if node.added == 0 { now } else { node.added };
         match &node.url {
             Some(url) => {
+                let url = url.trim();
+                // A link with no address can't be kept in bookmarks.toml, and carries nothing.
+                if url.is_empty() {
+                    continue;
+                }
                 if has_link(bookmarks, folder, url) {
                     summary.skipped += 1;
                 } else {
@@ -101,5 +106,30 @@ fn child_folder(
     match existing {
         Some(folder) => Ok(folder.id),
         None => bookmarks.add_folder(parent, title, added),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Import, Node};
+
+    #[test]
+    fn links_without_an_address_are_skipped_not_imported() {
+        let import = Import {
+            bar: vec![
+                Node::link("Empty", "", 0),
+                Node::link("Blank", "  ", 0),
+                Node::link("Real", " https://example.com/ ", 0),
+            ],
+            other: Vec::new(),
+        };
+        let mut bookmarks = Bookmarks::default();
+        let summary = merge(&mut bookmarks, import, "Test", 1).unwrap();
+        assert_eq!((summary.added, summary.skipped), (1, 0));
+        assert_eq!(bookmarks.links().count(), 1);
+        assert!(bookmarks.find_url("https://example.com/").is_some());
+        // Whatever was imported still reads back from the file.
+        assert!(Bookmarks::decode_toml(&bookmarks.encode_toml(), None).is_ok());
     }
 }

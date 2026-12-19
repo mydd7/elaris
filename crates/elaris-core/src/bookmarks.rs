@@ -201,6 +201,8 @@ pub enum Error {
     Root,
     /// A folder can't go inside itself.
     IntoItself,
+    /// A link needs an address.
+    InvalidUrl,
 }
 
 impl std::fmt::Display for Error {
@@ -210,6 +212,7 @@ impl std::fmt::Display for Error {
             Self::NotAFolder => "Bookmarks can only go in folders",
             Self::Root => "The Bookmarks Bar and Other Bookmarks can't be changed",
             Self::IntoItself => "A folder can't go inside itself",
+            Self::InvalidUrl => "A link needs an address",
         })
     }
 }
@@ -341,6 +344,11 @@ impl Bookmarks {
         url: &str,
         added: u64,
     ) -> Result<BookmarkId, Error> {
+        let url = url.trim();
+        if url.is_empty() {
+            // The file format has no way to keep a link without an address.
+            return Err(Error::InvalidUrl);
+        }
         self.insert(
             folder,
             title,
@@ -437,8 +445,12 @@ impl Bookmarks {
             return Err(Error::Root);
         }
         let bookmark = self.get_mut(id).ok_or(Error::NotFound)?;
+        let new_url = url.map(str::trim);
+        if new_url.is_some_and(str::is_empty) && matches!(&bookmark.kind, Kind::Link { .. }) {
+            return Err(Error::InvalidUrl);
+        }
         bookmark.title = title.trim().to_owned();
-        if let (Some(new_url), Kind::Link { url }) = (url, &mut bookmark.kind)
+        if let (Some(new_url), Kind::Link { url }) = (new_url, &mut bookmark.kind)
             && new_url != url
         {
             *url = new_url.to_owned();
@@ -703,6 +715,35 @@ mod tests {
         );
         assert_eq!(Favicon::new(2, 2, &[0; 3]), None);
         assert_eq!(Favicon::new(0, 2, &[]), None);
+    }
+
+    #[test]
+    fn links_need_an_address_and_keep_it_trimmed() {
+        let mut bookmarks = Bookmarks::default();
+        assert_eq!(
+            bookmarks.add_link(BookmarkId::BAR, "Empty", "", 0),
+            Err(Error::InvalidUrl)
+        );
+        assert_eq!(
+            bookmarks.add_link(BookmarkId::BAR, "Blank", " \t", 0),
+            Err(Error::InvalidUrl)
+        );
+        assert!(bookmarks.bar().is_empty());
+        let id = bookmarks
+            .add_link(BookmarkId::BAR, "Padded", " https://example.com/ ", 0)
+            .unwrap();
+        assert_eq!(
+            bookmarks.get(id).unwrap().url(),
+            Some("https://example.com/")
+        );
+        assert_eq!(
+            bookmarks.edit(id, "Padded", Some("  ")),
+            Err(Error::InvalidUrl)
+        );
+        assert_eq!(
+            bookmarks.get(id).unwrap().url(),
+            Some("https://example.com/")
+        );
     }
 
     #[test]
