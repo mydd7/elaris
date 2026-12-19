@@ -74,8 +74,7 @@ pub(crate) fn dock(state: &AppState, theme: &Theme) -> Option<El> {
     let open = spaces.index_of(state.browser.active_space()).unwrap_or(0);
     let ui = &state.spaces_ui;
     // The dock keeps the middle of the bottom row, and a crowded one squeezes instead of
-    // crowding the buttons beside it. The button that makes a space shares the dock, so the
-    // cells only split what it leaves.
+    // crowding the buttons beside it.
     let room = (crate::ui::toolbar::dock_room(state) - theme::ICON_BUTTON).max(0.0);
     let widths = cell_widths(spaces.len(), open, room);
     let squeezed = widths.first().is_some_and(|first| {
