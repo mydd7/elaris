@@ -537,9 +537,9 @@ impl Browser {
         {
             return Err(Error::InvalidSectionIndex(slot));
         }
+        let space = parent.map_or(self.active_space, |parent| self.folder_space(parent));
         for tab in tabs {
             self.detach(Node::Tab(*tab));
-            let space = self.active_space;
             if let Some(tab) = self.tab_mut(*tab) {
                 tab.set_section(section);
                 tab.set_space(space);

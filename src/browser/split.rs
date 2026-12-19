@@ -1426,4 +1426,24 @@ mod tests {
         browser.even_split();
         assert!(browser.split.unwrap().is_even());
     }
+
+    #[test]
+    fn a_pane_past_the_limit_stays_in_the_space_of_its_parked_split() {
+        let mut browser = Browser {
+            split_view_limit: 3,
+            ..Browser::default()
+        };
+        let work = browser.create_space("Work", None, None).unwrap();
+        browser.focus_space(work);
+        let [a, b, c] =
+            ["a.example", "b.example", "c.example"].map(|url| browser.open_tab(url).unwrap());
+        let folder = browser.create_folder(&[b], "F").unwrap();
+        browser.split = Split::of(&[a, b, c], 0.5);
+        browser.park_split();
+        browser.focus_space(browser.spaces().first());
+
+        browser.set_split_view_limit(2);
+        assert_eq!(browser.tab(c).unwrap().space(), work);
+        assert_eq!(browser.tab(c).unwrap().folder(), Some(folder));
+    }
 }
