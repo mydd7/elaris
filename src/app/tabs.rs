@@ -432,8 +432,6 @@ impl super::AppState {
         self.activate(next);
     }
 
-    /// Asks before the last window with tabs closes, as quitting does. True when the
-    /// confirmation is showing, so the caller waits for it instead of closing.
     #[cfg(target_os = "linux")]
     fn confirm_last_window_close(&mut self) -> bool {
         if self.quit_confirmation {
@@ -449,8 +447,7 @@ impl super::AppState {
         false
     }
 
-    /// Elaris's own Linux close button: closes the window once every page has agreed to unload,
-    /// after the same quit confirmation the system's close request shows.
+    /// Elaris's own Linux close button: closes the window once every page has agreed to unload.
     #[cfg(elaris_ui = "linux")]
     pub(crate) fn request_window_close(&mut self, tx: &mut Tx) {
         #[cfg(target_os = "linux")]
