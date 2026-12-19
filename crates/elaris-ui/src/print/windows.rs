@@ -253,6 +253,7 @@ pub(super) mod native {
     type CommDlgExtendedErrorFn = unsafe extern "system" fn() -> u32;
     type StartDocWFn = unsafe extern "system" fn(HDC, *const DocInfoW) -> i32;
     type PageOpFn = unsafe extern "system" fn(HDC) -> i32;
+    type ResetDCFn = unsafe extern "system" fn(HDC, *const DEVMODEW) -> HDC;
 
     struct ComDlgApi {
         print_dlg_w: PrintDlgWFn,
@@ -265,6 +266,7 @@ pub(super) mod native {
         end_page: PageOpFn,
         end_doc: PageOpFn,
         abort_doc: PageOpFn,
+        reset_dc: ResetDCFn,
     }
 
     fn resolve_comdlg() -> Option<&'static ComDlgApi> {
@@ -333,8 +335,10 @@ pub(super) mod native {
             let e_doc = unsafe { GetProcAddress(module, c"EndDoc".as_ptr().cast()) };
             // SAFETY: `module` is a valid HMODULE; symbol name is NUL-terminated ASCII.
             let a_doc = unsafe { GetProcAddress(module, c"AbortDoc".as_ptr().cast()) };
-            match (s_doc, s_page, e_page, e_doc, a_doc) {
-                (Some(s_doc), Some(s_page), Some(e_page), Some(e_doc), Some(a_doc)) => {
+            // SAFETY: `module` is a valid HMODULE; symbol name is NUL-terminated ASCII.
+            let r_dc = unsafe { GetProcAddress(module, c"ResetDCW".as_ptr().cast()) };
+            match (s_doc, s_page, e_page, e_doc, a_doc, r_dc) {
+                (Some(s_doc), Some(s_page), Some(e_page), Some(e_doc), Some(a_doc), Some(r_dc)) => {
                     // SAFETY: function pointers from `gdi32.dll` match the documented Win32
                     // GDI printing signatures; module stays loaded for the process lifetime.
                     let api = unsafe {
@@ -359,6 +363,10 @@ pub(super) mod native {
                                 unsafe extern "system" fn() -> isize,
                                 PageOpFn,
                             >(a_doc),
+                            reset_dc: std::mem::transmute::<
+                                unsafe extern "system" fn() -> isize,
+                                ResetDCFn,
+                            >(r_dc),
                         }
                     };
                     Some(api)
@@ -397,22 +405,27 @@ pub(super) mod native {
         }
     }
 
-    fn apply_devmode_options(h_dev_mode: HGLOBAL, options: &PrintOptions) {
+    /// Writes the job's orientation and copy count into a locked printer `DEVMODEW`.
+    fn set_devmode_options(dm: &mut DEVMODEW, options: &PrintOptions) {
+        dm.dmFields |= DM_ORIENTATION | DM_COPIES;
+        dm.Anonymous1.Anonymous1.dmOrientation = match options.page_orientation() {
+            PageOrientation::Portrait => DMORIENT_PORTRAIT as i16,
+            PageOrientation::Landscape => DMORIENT_LANDSCAPE as i16,
+        };
+        dm.Anonymous1.Anonymous1.dmCopies = options.copy_count().min(i16::MAX as u32) as i16;
+    }
+
+    /// Locks `h_dev_mode` and runs `f` on its `DEVMODEW`, if the handle is set.
+    fn with_devmode(h_dev_mode: HGLOBAL, f: impl FnOnce(&mut DEVMODEW)) {
         if h_dev_mode.is_null() {
             return;
         }
-        // SAFETY: `h_dev_mode` is a valid `HGLOBAL` returned by `PrintDlgW` holding a
-        // `DEVMODEW`; we unlock it before returning.
+        // SAFETY: `h_dev_mode` is a Win32 global-memory handle holding a `DEVMODEW`,
+        // locked for the duration of `f` and unlocked before returning.
         unsafe {
             let ptr = GlobalLock(h_dev_mode).cast::<DEVMODEW>();
             if !ptr.is_null() {
-                let dm = &mut *ptr;
-                dm.dmFields |= DM_ORIENTATION | DM_COPIES;
-                dm.Anonymous1.Anonymous1.dmOrientation = match options.page_orientation() {
-                    PageOrientation::Portrait => DMORIENT_PORTRAIT as i16,
-                    PageOrientation::Landscape => DMORIENT_LANDSCAPE as i16,
-                };
-                dm.Anonymous1.Anonymous1.dmCopies = options.copy_count().min(i16::MAX as u32) as i16;
+                f(&mut *ptr);
                 GlobalUnlock(h_dev_mode);
             }
         }
@@ -443,27 +456,27 @@ pub(super) mod native {
         };
 
         // Prime default printer DEVMODE so orientation & copies pre-populate the print dialog.
-        pd.flags = PD_RETURNDEFAULT;
-        // SAFETY: `pd` is properly initialized with `l_struct_size`.
-        let got_default = unsafe { (comdlg.print_dlg_w)(&mut pd) } != 0;
-        if got_default {
-            apply_devmode_options(pd.h_dev_mode, options);
-        }
-
         if options.shows_dialog() {
+            pd.flags = PD_RETURNDEFAULT;
+            // SAFETY: `pd` is properly initialized with `l_struct_size` and null device handles.
+            if unsafe { (comdlg.print_dlg_w)(&mut pd) } != 0 {
+                with_devmode(pd.h_dev_mode, |dm| set_devmode_options(dm, options));
+            }
             pd.flags = PD_RETURNDC
                 | PD_USEDEVMODECOPIESANDCOLLATE
                 | PD_NOSELECTION
                 | PD_NOPAGENUMS;
         } else {
-            pd.flags = PD_RETURNDEFAULT | PD_RETURNDC | PD_USEDEVMODECOPIESANDCOLLATE;
+            // PD_RETURNDEFAULT rejects a PRINTDLG that already holds device handles, so ask
+            // for the default printer's DC in a single call.
+            pd.flags = PD_RETURNDEFAULT | PD_RETURNDC;
         }
 
         // SAFETY: `pd` has valid `l_struct_size` and Win32-owned handles.
         let ok = unsafe { (comdlg.print_dlg_w)(&mut pd) } != 0;
         let _dev_mode = GlobalGuard(pd.h_dev_mode);
         let _dev_names = GlobalGuard(pd.h_dev_names);
-        let hdc = DcGuard(pd.h_dc);
+        let mut hdc = DcGuard(pd.h_dc);
 
         if !ok {
             // SAFETY: `CommDlgExtendedError` takes no arguments and reads thread-local state.
@@ -476,6 +489,24 @@ pub(super) mod native {
 
         if hdc.0.is_null() {
             return Err(PrintError::Failed("PrintDlgW returned a null printer DC".into()));
+        }
+
+        if !options.shows_dialog() {
+            // The DC exists before the job options can be written into its DEVMODE, so reset
+            // it to honor the requested orientation and copy count.
+            // SAFETY: `pd.h_dev_mode` is a handle from `PrintDlgW`, and `hdc.0` is a valid
+            // printer DC; the DEVMODE is locked only for the call.
+            unsafe {
+                let dm = GlobalLock(pd.h_dev_mode).cast::<DEVMODEW>();
+                if !dm.is_null() {
+                    set_devmode_options(&mut *dm, options);
+                    let reset = (gdi.reset_dc)(hdc.0, dm);
+                    GlobalUnlock(pd.h_dev_mode);
+                    if !reset.is_null() {
+                        hdc.0 = reset;
+                    }
+                }
+            }
         }
 
         // SAFETY: `hdc.0` is a valid printer `HDC` returned by `PrintDlgW`.
