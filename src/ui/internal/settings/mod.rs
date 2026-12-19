@@ -221,8 +221,6 @@ pub(super) fn about_sections(cx: &mut PageContext) -> Vec<El> {
 }
 
 pub(super) fn view(cx: &mut PageContext) -> El {
-    // The route of the tab being drawn, not of the active one: a Settings pane beside a
-    // focused page in a split view keeps showing its own category.
     let current = CATEGORIES
         .iter()
         .find(|category| category.nav.key == category_for(cx.route.section()))
