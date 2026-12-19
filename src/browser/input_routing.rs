@@ -407,6 +407,22 @@ impl Browser {
         )
     }
 
+    /// Releases every held key to the page that received its press, so a focus change cannot
+    /// leave that page seeing the key as down.
+    pub(super) fn release_viewport_keys(&mut self) {
+        while let Some((id, _, key)) = self.input.keys.pop() {
+            self.send(
+                id,
+                ViewCommand::Key(elaris::engine_api::KeyEvent {
+                    key,
+                    pressed: false,
+                    modifiers: 0,
+                    repeat: false,
+                }),
+            );
+        }
+    }
+
     pub(super) fn reset_input(&mut self) {
         if let Some((id, _)) = self.input.drag {
             self.cancel_pointer(id);

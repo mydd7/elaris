@@ -50,6 +50,30 @@ fn only_the_active_tab_is_shown_resized_and_focused() {
 }
 
 #[test]
+fn leaving_the_page_releases_the_keys_it_holds() {
+    let (mut browser, fake) = ready();
+    browser.set_viewport_focus(true);
+    let tab = browser.open_tab("example.com").unwrap();
+    browser.poll();
+    sent(&fake);
+
+    let key = KeyEvent {
+        key: RuneKey::Text("f".into()),
+        mods: Mods::default(),
+    };
+    assert!(browser.key(&key, true, false, None));
+    sent(&fake);
+    browser.set_viewport_focus(false);
+    let release = elaris::engine_api::KeyEvent {
+        key: elaris::engine_api::Key::Character('f'),
+        pressed: false,
+        modifiers: 0,
+        repeat: false,
+    };
+    assert_eq!(sent(&fake), [view(tab, ViewCommand::Key(release))]);
+}
+
+#[test]
 fn only_the_active_tabs_frames_mean_animation() {
     let (mut browser, _fake) = ready();
     let first = browser.open_tab("example.com").unwrap();

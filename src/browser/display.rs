@@ -120,6 +120,7 @@ impl Browser {
     pub(crate) fn set_viewport_focus(&mut self, focused: bool) -> bool {
         let changed = self.window.viewport_focused != focused;
         if self.window.viewport_focused && !focused {
+            self.release_viewport_keys();
             self.reset_input();
         }
         self.window.viewport_focused = focused;
