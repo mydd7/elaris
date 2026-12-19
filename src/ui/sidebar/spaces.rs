@@ -88,8 +88,6 @@ pub(crate) fn dock(state: &AppState, theme: &Theme) -> Option<El> {
     } else {
         theme::SPACE_SETTLE
     };
-    // Only the space cells are radios; the New Space button beside them is not, so it stays
-    // out of the group and the arrow keys stay on the spaces.
     let mut radios = row()
         .key("space-dock-radios")
         .role("radiogroup")
