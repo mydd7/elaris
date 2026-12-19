@@ -12,7 +12,8 @@ use crate::app::AppState;
 use crate::ui::internal::PageContext;
 
 /// What trails a browser's row: a one-click import, which turns into a loading button while it
-/// reads. Nothing trails a browser that has no bookmarks here.
+/// reads. Nothing trails a browser that has no bookmarks here, and the others wait disabled
+/// while one import runs, since starting another is refused.
 pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
     let import = &cx.state.bookmark_import;
     if import.running.as_deref() == Some(source.label()) {
@@ -22,6 +23,7 @@ pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
     } else if import.is_available(source) {
         Button::new("Import")
             .variant(ButtonVariant::Neutral)
+            .disabled(import.running.is_some())
             .on_press(move |state: &mut AppState| state.import_bookmarks_from(source))
             .build(&cx.kit)
             .key(format!("bookmark-import-{}", source.label()))

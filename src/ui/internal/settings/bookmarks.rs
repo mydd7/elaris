@@ -100,6 +100,7 @@ fn from_browsers(cx: &PageContext) -> El {
 fn from_file(cx: &PageContext) -> El {
     let choose = Button::new("Choose File…")
         .variant(ButtonVariant::Neutral)
+        .disabled(cx.state.bookmark_import.running.is_some())
         .on_press_tx(|state: &mut AppState, tx| state.import_bookmarks_from_file(tx))
         .build(&cx.kit)
         .key("bookmark-import-file");
