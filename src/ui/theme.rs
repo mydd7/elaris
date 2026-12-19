@@ -540,8 +540,11 @@ const PAGE_SELECTION_DARK_ALPHA: f32 = 0.6;
 pub(crate) fn page_selection_colors(accent: Accent) -> (u32, u32) {
     let swatch = accent_of(accent);
     let argb = |color: Color| {
+        // Rune's colours are linear sRGB, while the bridge reads these bytes as the sRGB values
+        // a page would paint, so each channel is encoded back before it is packed.
         let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u32;
-        channel(color.a) << 24 | channel(color.r) << 16 | channel(color.g) << 8 | channel(color.b)
+        let [r, g, b] = [color.r, color.g, color.b].map(elaris_ui::color::srgb_encode);
+        channel(color.a) << 24 | channel(r) << 16 | channel(g) << 8 | channel(b)
     };
     let light = swatch.mix(Color::WHITE, PAGE_SELECTION_LIGHT_MIX);
     let dark = Color {
