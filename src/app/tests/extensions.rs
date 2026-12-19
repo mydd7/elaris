@@ -345,3 +345,27 @@ fn private_windows_do_not_manage_extensions() {
             .is_some_and(|error| error.contains("private"))
     );
 }
+
+#[test]
+fn returning_to_extensions_waits_for_both_list_replies() {
+    let mut page = Page::open();
+    assert_eq!(page.sent(), [ExtensionManagement::List]);
+    page.runtime.update(|state, _| {
+        let other = state.browser.open_tab("https://example.com").unwrap();
+        state.activate(other);
+    });
+    page.frame();
+    let tab = page.tab;
+    page.runtime.update(|state, _| state.activate(tab));
+    page.frame();
+    assert_eq!(page.sent(), [ExtensionManagement::List]);
+    page.runtime
+        .update(|state, _| state.queue_extension_installs(vec!["one.xpi".into()]));
+    page.answer(list(vec![]));
+    assert!(page.sent().is_empty());
+    page.answer(list(vec![]));
+    assert_eq!(
+        page.sent(),
+        [ExtensionManagement::Install("one.xpi".into())]
+    );
+}
