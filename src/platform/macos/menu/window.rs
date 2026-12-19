@@ -142,6 +142,7 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         Action::CaptureWindowWithPanels => MenuCommand::CaptureWindowWithPanels,
         Action::Edit(_) => MenuCommand::Edit,
         Action::Shortcut(Shortcut::NewTab) => MenuCommand::NewTab,
+        Action::Shortcut(Shortcut::OpenFile) => MenuCommand::OpenFile,
         Action::Shortcut(Shortcut::NewWindow | Shortcut::NewPrivateWindow) => {
             MenuCommand::NewWindow
         }
@@ -170,4 +171,19 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         ) => MenuCommand::Settings,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_file_from_the_menu_resolves_to_a_command() {
+        use super::super::items::action_id;
+
+        let action = action_from_id(action_id(Action::Shortcut(Shortcut::OpenFile)))
+            .expect("the Open File menu item has an action");
+        assert_eq!(action, Action::Shortcut(Shortcut::OpenFile));
+        assert!(menu_command(action).is_some());
+    }
 }

@@ -9,6 +9,7 @@ use crate::tab::TabSection;
 pub(crate) enum MenuCommand {
     NewWindow,
     NewTab,
+    OpenFile,
     CloseTab,
     ReopenClosedTab,
     Find,
@@ -72,6 +73,7 @@ impl MenuState {
         match command {
             MenuCommand::NewTab
             | MenuCommand::NewWindow
+            | MenuCommand::OpenFile
             | MenuCommand::History
             | MenuCommand::Settings
             | MenuCommand::ToggleSidebar
