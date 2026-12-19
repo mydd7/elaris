@@ -593,6 +593,9 @@ typedef enum {
     ELARIS_LADYBIRD_MEDIA_TOGGLE_PICTURE_IN_PICTURE = 3,
 } ElarisLadybirdMediaAction;
 int32_t elaris_ladybird_media_action(ElarisLadybirdView*, int32_t action);
+/* Pauses the media playing in the view's document, or resumes what such a pause stopped. Unlike the media
+ * context menu action, this reaches every media element of the document, not the one a menu was opened on. */
+int32_t elaris_ladybird_set_media_playing(ElarisLadybirdView*, int32_t playing);
 /* Mutes or unmutes every page of the view, including pages it loads later. */
 int32_t elaris_ladybird_set_muted(ElarisLadybirdView*, int32_t muted);
 /* Searches case-insensitively, highlights all matches, and reports the request ID with the result. */

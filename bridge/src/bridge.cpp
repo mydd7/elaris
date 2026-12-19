@@ -1905,9 +1905,8 @@ void ElarisApplication::open_navigation_in_new_tab(Web::HTML::PreparedNavigation
     }
 }
 
-#if defined(AK_OS_MACOS)
-// Pauses the media a view is playing, and resumes only what such a pause stopped, so the media keys act on what the
-// person was watching.
+// Pauses the media a view is playing, and resumes only what such a pause stopped, so the media keys and the host act
+// on what the person was watching.
 static constexpr auto pause_media_script = R"js((() => {
     for (const media of document.querySelectorAll('video, audio')) {
         if (!media.paused) {
@@ -1928,6 +1927,12 @@ static constexpr auto resume_media_script = R"js((() => {
     }
 })())js"sv;
 
+// Runs on the owner thread.
+static void set_media_playing(ElarisLadybirdView& handle, bool playing) {
+    handle.view->run_javascript(MUST(String::from_utf8(playing ? resume_media_script : pause_media_script)));
+}
+
+#if defined(AK_OS_MACOS)
 // Runs on the owner thread. The media playing in a tab is the target, and failing that the focused tab is.
 static void media_command(ElarisLadybird& bridge, Elaris::MediaCommand command) {
     ElarisLadybirdView* target = nullptr;
@@ -1943,7 +1948,7 @@ static void media_command(ElarisLadybird& bridge, Elaris::MediaCommand command) 
         return;
     bool pause = command == Elaris::MediaCommand::Pause ||
                  (command == Elaris::MediaCommand::Toggle && target->view->is_playing_audio());
-    target->view->run_javascript(MUST(String::from_utf8(pause ? pause_media_script : resume_media_script)));
+    set_media_playing(*target, !pause);
 }
 #endif
 
@@ -3969,6 +3974,13 @@ extern "C" int32_t elaris_ladybird_media_action(ElarisLadybirdView* handle, int3
     default:
         return fail("unknown media action");
     }
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_set_media_playing(ElarisLadybirdView* handle, int32_t playing) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("invalid input view");
+    set_media_playing(*handle, playing != 0);
     return succeed();
 }
 
