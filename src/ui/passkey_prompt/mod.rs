@@ -148,10 +148,11 @@ pub(super) fn view(
         PasskeyStep::Succeeded => step.succeeded(site),
     };
     let (tab, request_id) = (step.tab, prompt.request_id);
-    // On the modal sheet itself, as a preview: an `on_key` on an element around the modal never
-    // runs, and a focused text field (the PIN) skips `on_key` too.
-    let [backdrop, layer] = sheet
-        .on_key_preview(move |state: &mut AppState, event, tx: &mut Tx| {
+    let [backdrop, layer] = sheet.build(
+        &kit,
+        origin,
+        scope,
+        move |state: &mut AppState, event, tx: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
             }
@@ -165,8 +166,8 @@ pub(super) fn view(
                 answer(state, tx, tab, request_id, PasskeyAnswer::Cancel);
             }
             true
-        })
-        .build(&kit, origin, scope);
+        },
+    );
     vec![backdrop, layer]
 }
 

@@ -3,8 +3,6 @@
 //! The sheet a passkey step is drawn on: centred over the page on a dimmed backdrop, naming the
 //! site, with what the step shows and asks below. It scales in on a spring and out without one.
 
-use std::rc::Rc;
-
 use elaris_ui::tok::{space, type_};
 use elaris_ui::{Align, El, KeyEvent, MotionIntent, Transition, Tx, col, el, row, text};
 use elaris_ui_kit::Kit;
@@ -21,8 +19,6 @@ pub(super) struct Sheet<'a> {
     detail: Option<(String, bool)>,
     hero: Option<El>,
     body: Vec<El>,
-    /// Keys the sheet hears before the control inside it that has focus.
-    key_preview: Option<Rc<dyn Fn(&mut AppState, &KeyEvent, &mut Tx) -> bool>>,
 }
 
 impl<'a> Sheet<'a> {
@@ -34,18 +30,7 @@ impl<'a> Sheet<'a> {
             detail: None,
             hero: None,
             body: Vec::new(),
-            key_preview: None,
         }
-    }
-
-    /// A key handler on the modal itself, so it hears keys even while a text field inside has
-    /// the keyboard: an `on_key` on an element around the modal is skipped for both.
-    pub(super) fn on_key_preview(
-        mut self,
-        f: impl Fn(&mut AppState, &KeyEvent, &mut Tx) -> bool + 'static,
-    ) -> Self {
-        self.key_preview = Some(Rc::new(f));
-        self
     }
 
     /// A line under the title saying what to do.
@@ -74,7 +59,13 @@ impl<'a> Sheet<'a> {
 
     /// The backdrop and the sheet over what starts at `origin`, as two layers: the backdrop fades
     /// while the sheet scales. With a `scope`, the sheet blocks only the container of that key.
-    pub(super) fn build(self, kit: &Kit, origin: [f32; 2], scope: Option<&str>) -> [El; 2] {
+    pub(super) fn build(
+        self,
+        kit: &Kit,
+        origin: [f32; 2],
+        scope: Option<&str>,
+        on_key: impl Fn(&mut AppState, &KeyEvent, &mut Tx) -> bool + 'static,
+    ) -> [El; 2] {
         let theme = self.theme;
         let over_page = |e: El| e.pin(Some(origin[0]), Some(origin[1]), Some(0.0), Some(0.0));
         let backdrop = block_pointer(over_page(el()))
@@ -155,12 +146,7 @@ impl<'a> Sheet<'a> {
             Some(host) => sheet.modal_scope(host),
             None => sheet,
         };
-        let sheet = match self.key_preview {
-            Some(f) => sheet.on_key_preview(
-                move |state: &mut AppState, event: &KeyEvent, tx: &mut Tx| f(state, event, tx),
-            ),
-            None => sheet,
-        };
+        let sheet = sheet.on_key_preview(on_key);
         let layer = over_page(col())
             .key("passkey-layer")
             .center()
