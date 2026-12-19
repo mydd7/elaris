@@ -546,6 +546,7 @@ pub fn typed_chord(typed: char, shift: bool, option: bool) -> Chord {
         '{' => '[',
         '}' => ']',
         '+' => '=',
+        '_' => '-',
         '?' => '/',
         '∫' => 'b',
         '|' => '\\',
@@ -625,6 +626,24 @@ mod tests {
         assert_eq!(press('O', true), Some(Shortcut::SearchBookmarks));
         assert_eq!(press('?', true), Some(Shortcut::OpenShortcutCheatsheet));
         assert_eq!(press_alt('b', false), Some(Shortcut::OpenBookmarks));
+    }
+
+    #[test]
+    fn shifted_punctuation_reads_as_its_unshifted_key() {
+        for (typed, key) in [
+            ('{', '['),
+            ('}', ']'),
+            ('+', '='),
+            ('_', '-'),
+            ('?', '/'),
+            ('|', '\\'),
+        ] {
+            assert_eq!(
+                typed_chord(typed, true, false),
+                Chord::new(key, true, false),
+                "{typed}"
+            );
+        }
     }
 
     #[test]
