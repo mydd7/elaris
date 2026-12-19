@@ -38,6 +38,9 @@ use self::layout::PageLayout;
 /// Everything a page renderer reads, built once per frame by [`view`].
 pub(crate) struct PageContext<'a> {
     pub(crate) state: &'a AppState,
+    /// The route of the tab this page is drawn for. In a split view it need not be the active
+    /// tab's route, so pages derive what they show from it rather than from the active tab.
+    pub(crate) route: &'a InternalRoute,
     pub(crate) theme: &'a Theme,
     /// Rune Kit palette seeded from the page's grouped surface.
     pub(crate) kit: Kit,
@@ -142,6 +145,7 @@ pub(crate) fn view(
 ) -> El {
     let mut cx = PageContext {
         state,
+        route,
         theme,
         kit: theme.kit(theme.settings_surface),
         overlays,
