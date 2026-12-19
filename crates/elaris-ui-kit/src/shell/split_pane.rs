@@ -692,11 +692,9 @@ impl SplitPane {
                 let new_span = axis.span([rect[2], rect[3]]);
                 if (drag.span.get() - new_span).abs() > 0.5 {
                     drag.span.set(new_span);
-                    if !has_explicit_key {
-                        let next = clamp_ratio(raw_ratio, (new_span - divider_width).max(0.0), min_first, min_second);
-                        if (next - clamped).abs() > 1e-4 {
-                            return;
-                        }
+                    let next = clamp_ratio(raw_ratio, (new_span - divider_width).max(0.0), min_first, min_second);
+                    if (next - clamped).abs() > 1e-4 {
+                        return;
                     }
                 }
                 tx.live_only();
