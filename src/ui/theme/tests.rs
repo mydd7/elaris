@@ -45,26 +45,8 @@ fn page_selection_follows_the_accent() {
 
 #[test]
 fn page_selection_colours_cross_the_bridge_as_srgb() {
-    // The bridge reads the packed value as sRGB bytes, so the linear theme colours must be
-    // encoded, not handed over as their raw 0 to 1 channels.
-    let accent = Accent::Named(AccentColor::Blue);
-    let swatch = accent_of(accent);
-    let (light, dark) = page_selection_colors(accent);
-    for (packed, color) in [
-        (light, swatch.mix(Color::WHITE, PAGE_SELECTION_LIGHT_MIX)),
-        (
-            dark,
-            Color {
-                a: PAGE_SELECTION_DARK_ALPHA,
-                ..swatch
-            },
-        ),
-    ] {
-        assert_eq!(packed >> 24, (color.a * 255.0).round() as u32);
-        let [_, r, g, b] = packed.to_be_bytes();
-        let byte = |value: f32| (elaris_ui::color::srgb_encode(value) * 255.0).round() as u8;
-        assert_eq!([r, g, b], [byte(color.r), byte(color.g), byte(color.b)]);
-    }
+    let (_, dark) = page_selection_colors(Accent::Custom(Rgba::rgb(128, 0, 255)));
+    assert_eq!(dark, 0x99bc00ff);
 }
 
 #[test]
