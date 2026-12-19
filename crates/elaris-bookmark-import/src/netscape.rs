@@ -14,7 +14,7 @@ pub(crate) fn parse(html: &str) -> Import {
     let mut rest = html;
     while let Some(start) = rest.find('<') {
         rest = &rest[start + 1..];
-        let Some(end) = rest.find('>') else { break };
+        let Some(end) = tag_end(rest) else { break };
         let tag = &rest[..end];
         rest = &rest[end + 1..];
         let name = tag
@@ -60,6 +60,25 @@ pub(crate) fn parse(html: &str) -> Import {
         stack.last_mut().unwrap_or(&mut root).adopt(done);
     }
     split(root.node.children)
+}
+
+/// The end of the tag at the start of `rest`: the first `>` outside a quoted attribute value.
+fn tag_end(rest: &str) -> Option<usize> {
+    let mut quote = None;
+    for (at, c) in rest.char_indices() {
+        match quote {
+            Some(open) => {
+                if c == open {
+                    quote = None;
+                }
+            }
+            None if matches!(c, '"' | '\'') => quote = Some(c),
+            None if c == '>' => return Some(at),
+            None => {}
+        }
+    }
+    // A quote that never closes should not swallow the rest of the file.
+    rest.find('>')
 }
 
 /// A list being read: a folder when a heading named it, else an unnamed wrapper, such as the

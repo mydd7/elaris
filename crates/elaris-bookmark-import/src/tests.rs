@@ -60,6 +60,17 @@ fn netscape_marks_the_toolbar_folder_as_the_bar() {
 }
 
 #[test]
+fn netscape_keeps_a_quoted_href_containing_a_tag_end() {
+    let html =
+        r#"<DL><p><DT><A HREF="https://example.com/?q=a>b" ADD_DATE="7">A &gt; B</A></DL><p>"#;
+    let import = netscape::parse(html);
+    assert_eq!(
+        import.other,
+        vec![Node::link("A > B", "https://example.com/?q=a>b", 7)]
+    );
+}
+
+#[test]
 fn merging_twice_adds_nothing_new() {
     let mut bookmarks = Bookmarks::default();
     let first = merge(&mut bookmarks, sample(), "Chrome", 100).unwrap();
